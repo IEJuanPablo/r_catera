@@ -1,0 +1,20 @@
+{
+  "version": "1.3.30",
+  "date": "2026-05-27",
+  "buildHash": "f4e8d2a1c7b3",
+  "base": "IONIC v22.0",
+  "changes": [
+    "FIX CRITICO — saldo venia como STRING del XLSX, causaba concatenacion en vez de suma numerica",
+    "FIX CRITICO — renderKPIs ahora usa parseSaldoToNumber() para convertir saldo a numero antes de sumar",
+    "FIX CRITICO — zoneStats (facturado/mora por zona) ahora usa saldo numerico, no string concatenado",
+    "FIX — classifyPaymentStatus ahora usa parseSaldoToNumber() para comparacion saldo > 0",
+    "FIX — parseColombianValue() mejorado: maneja simbolos ($, COP), formato colombiano (punto=miles, coma=decimal) y formato US (coma=miles, punto=decimal)",
+    "NEW — parseSaldoToNumber(): funcion segura para convertir saldo string a numero (elimina $, comas, espacios, parsea float)",
+    "DOBLE VALIDACION JS: parseSaldoToNumber() en renderKPIs asegura suma numerica correcta",
+    "DOBLE VALIDACION PHP: save_agencia.php ahora detecta saldos string, los normaliza a numero, re-guarda JSON con saldos corregidos",
+    "DOBLE VALIDACION PHP: saldoValidation en respuesta del servidor muestra cuantos saldos eran string vs numeric",
+    "LOG: Saldo string samples logged en servidor para diagnostico de formato",
+    "NOTA: El bug afectaba Total Facturado y Cartera en Mora (ambos usaban client.saldo como string)",
+    "NOTA: Total Recaudado NO estaba afectado (valorTotal ya se parseaba como numero en parseXlsxPagos)"
+  ]
+}

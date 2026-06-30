@@ -1,0 +1,1094 @@
+<!--
+  NEXO Cartera - Royalnet Telecomunicaciones
+  Build: v1.3.27 | 2026-05-26 | Hash: b4c8d0e3f6a1
+  Base: IONIC v22.0 (header-left/header-right, Michroma font, IONIC branding)
+  Para validar la version desplegada, abre la consola del navegador y ejecuta: NEXO.version()
+  O consulta el archivo version.json en la raiz del proyecto.
+  Diagnostic: abre test.php directamente en el navegador.
+  v1.3.27: FIX pagos filtering — parseo poliglota de periodos, fallback importeTotal,
+          solo meses anteriores como recuperacion, doble validacion loadPagosData
+  v1.3.26: Filtros por mes (Facturado/Mora por UltimoPago, Recuperacion por Periodo pagos), Cumplimiento 3 decimales
+  upload fallback chain, auto-detect PHP endpoint, nginx/Apache proxy resilience.
+-->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="generator" content="NEXO Cartera v1.3.27">
+    <meta name="nexo-build-hash" content="b4c8d0e3f6a1">
+    <meta name="nexo-build-date" content="2026-05-26T21:30:00Z">
+    <meta name="nexo-version" content="1.3.27">
+    <meta name="nexo-base" content="IONIC v22.0">
+    <title>NEXO v1.3.27 &mdash; Royalnet Telecomunicaciones</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Michroma&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css?v=1.3.27">
+    <!-- v1.3.19: Client-side XLSX parser, JSON POST, upload fallback chain -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <script>window.Chart || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>');</script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
+    <script>window.JSZip || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"><\/script>');</script>
+</head>
+<body>
+    <!-- SIDEBAR BACKDROP -->
+    <div id="sidebarBackdrop" onclick="toggleSidebar()" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:509;opacity:0;pointer-events:none;transition:opacity .3s ease;"></div>
+
+    <!-- SIDEBAR NAV -->
+    <nav id="nexoSidebar" class="nexo-sidebar">
+        <div class="nexo-sidebar-header">
+            <img src="img/nexo_ionic_logo.png" alt="NEXO" style="height:40px;width:auto;filter:drop-shadow(0 0 10px rgba(6,134,255,.6));">
+            <div style="margin-top:4px;font-family:'Michroma',sans-serif;font-size:8px;color:var(--text-muted);letter-spacing:2px;">by IONIC</div>
+        </div>
+        <div class="nexo-sidebar-divider"></div>
+        <ul class="nexo-sidebar-list">
+
+            <!-- OPERACIONES -->
+            <li class="nexo-sidebar-section-label">OPERACIONES</li>
+            <li class="nexo-sidebar-parent" id="sidebar-soporte" onclick="toggleSubmenu('soporte')">
+                <span class="nexo-sidebar-icon">&#128295;</span>
+                <span class="nexo-sidebar-text">Soporte T&eacute;cnico</span>
+                <span class="nexo-sidebar-arrow" id="arrow-soporte">&#9656;</span>
+            </li>
+            <ul class="nexo-sidebar-submenu" id="submenu-soporte">
+                <li class="nexo-sidebar-item" id="sub-soporte-analisis" onclick="navToSub('soporte','analisis')">
+                    <span class="nexo-sidebar-text">An&aacute;lisis Ordenes</span>
+                </li>
+                <li class="nexo-sidebar-item" id="sub-soporte-vehiculos" onclick="navToSub('soporte','vehiculos')">
+                    <span class="nexo-sidebar-text">Veh&iacute;culos</span>
+                </li>
+                <li class="nexo-sidebar-item" id="sub-soporte-logistica" onclick="navToSub('soporte','logistica')">
+                    <span class="nexo-sidebar-text">Log&iacute;stica</span>
+                </li>
+                <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()">
+                    <span class="nexo-sidebar-text">Almac&eacute;n</span>
+                    <span class="nexo-sidebar-badge">Pr&oacute;x.</span>
+                </li>
+            </ul>
+
+            <!-- INFRAESTRUCTURA -->
+            <li class="nexo-sidebar-section-label">INFRAESTRUCTURA</li>
+            <li class="nexo-sidebar-parent" id="sidebar-cabeceras" onclick="toggleSubmenu('cabeceras')">
+                <span class="nexo-sidebar-icon">&#128205;</span>
+                <span class="nexo-sidebar-text">Cabeceras</span>
+                <span class="nexo-sidebar-arrow" id="arrow-cabeceras">&#9656;</span>
+            </li>
+            <ul class="nexo-sidebar-submenu" id="submenu-cabeceras">
+                <li class="nexo-sidebar-item" id="sub-cabeceras-sanluis" onclick="navToSub('cabeceras','sanluis')">
+                    <span class="nexo-sidebar-text">San Luis</span>
+                </li>
+                <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()"><span class="nexo-sidebar-text">Aeropuerto</span><span class="nexo-sidebar-badge">Pr&oacute;x.</span></li>
+                <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()"><span class="nexo-sidebar-text">Lourdes</span><span class="nexo-sidebar-badge">Pr&oacute;x.</span></li>
+                <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()"><span class="nexo-sidebar-text">Gramalote</span><span class="nexo-sidebar-badge">Pr&oacute;x.</span></li>
+                <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()"><span class="nexo-sidebar-text">Ragonvalia</span><span class="nexo-sidebar-badge">Pr&oacute;x.</span></li>
+                <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()"><span class="nexo-sidebar-text">La Don Juana</span><span class="nexo-sidebar-badge">Pr&oacute;x.</span></li>
+                <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()"><span class="nexo-sidebar-text">Herr&aacute;n</span><span class="nexo-sidebar-badge">Pr&oacute;x.</span></li>
+            </ul>
+
+            <!-- FINANCIERO -->
+            <li class="nexo-sidebar-section-label">FINANCIERO</li>
+            <li class="nexo-sidebar-item nexo-sidebar-active" id="nav-cartera" onclick="navTo('cartera')">
+                <span class="nexo-sidebar-icon">&#128200;</span>
+                <span class="nexo-sidebar-text">Cartera</span>
+                <span class="nexo-sidebar-badge nexo-badge-active">En des.</span>
+            </li>
+            <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()">
+                <span class="nexo-sidebar-icon">&#128176;</span>
+                <span class="nexo-sidebar-text">Tesorer&iacute;a</span>
+                <span class="nexo-sidebar-badge">Pr&oacute;x.</span>
+            </li>
+
+            <!-- ADMINISTRATIVO -->
+            <li class="nexo-sidebar-section-label">ADMINISTRATIVO</li>
+            <li class="nexo-sidebar-item nexo-sidebar-disabled" onclick="toggleSidebar()">
+                <span class="nexo-sidebar-icon">&#127970;</span>
+                <span class="nexo-sidebar-text">Gerencia</span>
+                <span class="nexo-sidebar-badge">Pr&oacute;x.</span>
+            </li>
+        </ul>
+        <div class="nexo-sidebar-divider"></div>
+        <div class="nexo-sidebar-footer">
+            <span style="font-family:'Michroma',sans-serif;font-size:7px;color:var(--text-muted);letter-spacing:1px;">ROYALNET TELECOMUNICACIONES S.A.S</span>
+        </div>
+    </nav>
+
+    <!-- LOADING SCREEN (IONIC) -->
+    <div id="app-loading" style="position:fixed;inset:0;background:#040E1A;display:flex;align-items:center;justify-content:center;z-index:9999;flex-direction:column;gap:16px;">
+        <img src="img/nexo_ionic_logo.png" alt="" style="width:220px;height:auto;object-fit:contain;filter:drop-shadow(0 0 24px rgba(6,134,255,.7));">
+        <div style="font-family:'Michroma',sans-serif;font-size:11px;color:#5A6E88;letter-spacing:3px;">CARGANDO DATOS...</div>
+        <div class="spinner"></div>
+    </div>
+
+    <!-- HEADER (IONIC — matching logmet) -->
+    <header class="header">
+        <div class="header-left">
+            <div class="nexo-logo" onclick="toggleSidebar()" style="cursor:pointer" title="Menu NEXO">
+                <img class="logo-img nexo-icon-glow" src="img/nexo_ionic_logo.png" alt="NEXO by IONIC">
+            </div>
+            <span class="logo-badge">ANALISIS DE CARTERA</span>
+        </div>
+        <div class="header-right">
+            <!-- ETIQUETA DE VERSION: siempre visible a la izquierda de Royalnet Telecomunicaciones -->
+            <div id="carteraVersionTag" title="NEXO Cartera v1.3.27 | IONIC v22.0 | Build: b4c8d0e3f6a1 | 2026-05-26" style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;background:linear-gradient(135deg,rgba(6,134,255,0.2) 0%,rgba(124,58,237,0.2) 100%);border:1px solid rgba(6,134,255,0.35);border-radius:6px;font-family:'Michroma',sans-serif;font-size:10px;font-weight:400;color:#7CB3FF;letter-spacing:1px;white-space:nowrap;flex-shrink:0;line-height:1.4;"><span style="display:inline-block;width:6px;height:6px;background:#34D399;border-radius:50%;box-shadow:0 0 6px rgba(52,211,153,0.5);"></span>v1.3.27</div>
+            <div class="header-meta">
+                <div class="company">ROYALNET TELECOMUNICACIONES S.A.S</div>
+                <div class="sub">CARTERA Y COBRANZAS</div>
+            </div>
+            <div class="live-dot"></div>
+        </div>
+    </header>
+
+    <!-- CACHE CONTROLS BAR -->
+    <div class="cache-controls-bar" id="cacheControlsBar">
+        <div class="cache-indicator" id="cacheIndicator">
+            <span class="cache-dot"></span> Verificando cache...
+        </div>
+        <button class="btn btn-sm btn-cache-update" id="btnUpdateCache" title="Ejecutar diagnostico y actualizar cache Wispro">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 10V3m0 0L4 6m3-3l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 9v2a2 2 0 002 2h6a2 2 0 002-2V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            Actualizar Cache
+        </button>
+    </div>
+
+    <!-- TAB NAVIGATION -->
+    <nav class="tabs-nav">
+        <div class="tabs-inner">
+            <button class="tab-btn active" data-tab="comparativa">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4h12v12H4z" stroke="currentColor" stroke-width="1.5" rx="2"/><path d="M4 8h12M8 4v12" stroke="currentColor" stroke-width="1.5"/></svg>
+                Comparativa
+            </button>
+            <button class="tab-btn" data-tab="cumplimiento">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 14V8M6 14V4M10 14V6M14 14V2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Cumplimiento
+            </button>
+        </div>
+    </nav>
+
+    <!-- ============================================ -->
+    <!-- TAB: COMPARATIVA -->
+    <!-- ============================================ -->
+    <main class="main-content" id="tab-comparativa">
+
+        <!-- STEP INDICATORS -->
+        <section class="steps-bar">
+            <div class="steps-inner">
+                <div class="step" id="step1" data-step="1">
+                    <div class="step-circle">1</div>
+                    <div class="step-label">Carga Archivo VSoft</div>
+                </div>
+                <div class="step-line"></div>
+                <div class="step" id="step2" data-step="2">
+                    <div class="step-circle">2</div>
+                    <div class="step-label">Conexi&oacute;n Wispro</div>
+                </div>
+                <div class="step-line"></div>
+                <div class="step" id="step3" data-step="3">
+                    <div class="step-circle">3</div>
+                    <div class="step-label">Procesamiento</div>
+                </div>
+                <div class="step-line"></div>
+                <div class="step" id="step4" data-step="4">
+                    <div class="step-circle">4</div>
+                    <div class="step-label">Resultados</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL: Upload VSoft -->
+        <section class="panel" id="panel-upload">
+            <div class="panel-header">
+                <h2 class="panel-title">
+                    <span class="panel-icon">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 14a2 2 0 002 2h10a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v8z" stroke="#1B2A4A" stroke-width="1.5" stroke-linecap="round"/><path d="M10 10l3-3m0 0l-3-3m3 3H7" stroke="#F97316" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    Cargar Archivo VSoft
+                </h2>
+                <p class="panel-desc">Sube el archivo <strong>contratos_detallado.xls</strong> exportado desde VSoft. Las primeras 4 filas se omitir&aacute;n autom&aacute;ticamente.</p>
+            </div>
+            <div class="upload-zone" id="uploadZone">
+                <div class="upload-icon">
+                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+                        <path d="M24 32V12m0 0l-8 8m8-8l8 8" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M8 32v4a4 4 0 004 4h24a4 4 0 004-4v-4" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <p class="upload-text">Arrastra y suelta el archivo aqu&iacute;</p>
+                <p class="upload-hint">o haz clic para seleccionar</p>
+                <p class="upload-format">Formato aceptado: .xls, .xlsx</p>
+                <input type="file" id="fileInput" accept=".xls,.xlsx" hidden>
+            </div>
+            <div class="file-info" id="fileInfo" style="display:none">
+                <div class="file-info-icon">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M6 2h8l4 4v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4a2 2 0 012-2z" fill="#10B981"/><path d="M14 2v4h4" stroke="#fff" stroke-width="1"/></svg>
+                </div>
+                <div>
+                    <span class="file-info-name" id="fileName"></span>
+                    <span class="file-info-size" id="fileSize"></span>
+                </div>
+                <button class="file-info-remove" id="removeFile" title="Eliminar archivo">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8m0-8l-8 8" stroke="#EF4444" stroke-width="2" stroke-linecap="round"/></svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- PANEL: Wispro Connection -->
+        <section class="panel" id="panel-wispro">
+            <div class="panel-header">
+                <h2 class="panel-title">
+                    <span class="panel-icon">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="#1B2A4A" stroke-width="1.5"/><path d="M10 7v3l2 2" stroke="#F97316" stroke-width="1.5" stroke-linecap="round"/></svg>
+                    </span>
+                    Conexi&oacute;n con Wispro API
+                </h2>
+                <p class="panel-desc">Se conectar&aacute; autom&aacute;ticamente para obtener los datos de clientes y contratos.</p>
+            </div>
+            <div class="wispro-status" id="wisproStatus">
+                <div class="status-badge status-pending" id="statusBadge">
+                    <span class="status-dot"></span>
+                    <span class="status-text" id="statusText">Esperando archivo VSoft...</span>
+                </div>
+            </div>
+            <div class="wispro-progress" id="wisproProgress" style="display:none">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill" style="width:0%"></div>
+                </div>
+                <p class="progress-text" id="progressText">Iniciando conexi&oacute;n...</p>
+            </div>
+        </section>
+
+        <!-- PANEL: Processing -->
+        <section class="panel" id="panel-process">
+            <div class="panel-header">
+                <h2 class="panel-title">
+                    <span class="panel-icon">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 11H9v-2h2v2zm0-4H9V5h2v4z" fill="#1B2A4A"/></svg>
+                    </span>
+                    Procesamiento y Comparaci&oacute;n
+                </h2>
+            </div>
+            <div class="process-log" id="processLog">
+                <p class="log-entry log-pending">Esperando inicio del proceso...</p>
+            </div>
+        </section>
+
+        <!-- PANEL: Results -->
+        <section class="panel" id="panel-results" style="display:none">
+            <div class="panel-header">
+                <h2 class="panel-title">
+                    <span class="panel-icon">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 4h12v12H4z" stroke="#1B2A4A" stroke-width="1.5" rx="2"/><path d="M4 8h12M8 4v12" stroke="#F97316" stroke-width="1.5"/></svg>
+                    </span>
+                    Incongru&iacute;dades Encontradas
+                </h2>
+                <div class="results-actions">
+                    <button class="btn btn-sm btn-outline" id="btnExportCSV" title="Exportar CSV">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 10V3m0 0L4 6m3-3l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 9v2a2 2 0 002 2h6a2 2 0 002-2V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        CSV
+                    </button>
+                    <button class="btn btn-sm btn-outline" id="btnExportExcel" title="Exportar Excel">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2" y="2" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M5 5h4M5 7h4M5 9h2" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>
+                        Excel
+                    </button>
+                </div>
+            </div>
+
+            <!-- Summary Cards -->
+            <div class="summary-cards" id="summaryCards">
+                <div class="summary-card">
+                    <div class="sc-value" id="totalVSoft">0</div>
+                    <div class="sc-label">Clientes VSoft (Activos)</div>
+                </div>
+                <div class="summary-card">
+                    <div class="sc-value" id="totalWispro">0</div>
+                    <div class="sc-label">Clientes Wispro</div>
+                </div>
+                <div class="summary-card sc-ok">
+                    <div class="sc-value" id="totalMatch">0</div>
+                    <div class="sc-label">Coincidentes (OK)</div>
+                </div>
+                <div class="summary-card sc-warn">
+                    <div class="sc-value" id="totalWarnings">0</div>
+                    <div class="sc-label">Advertencias</div>
+                </div>
+                <div class="summary-card sc-error">
+                    <div class="sc-value" id="totalErrors">0</div>
+                    <div class="sc-label">Errores</div>
+                </div>
+                <div class="summary-card sc-crit">
+                    <div class="sc-value" id="totalCritical">0</div>
+                    <div class="sc-label">Cr&iacute;ticos</div>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="results-filters" id="resultsFilters">
+                <div class="filter-group">
+                    <label class="filter-label">Filtrar por severidad:</label>
+                    <div class="filter-buttons">
+                        <button class="filter-btn active" data-filter="all">Todos</button>
+                        <button class="filter-btn" data-filter="ok">OK</button>
+                        <button class="filter-btn" data-filter="advertencia">Advertencia</button>
+                        <button class="filter-btn" data-filter="error">Error</button>
+                        <button class="filter-btn" data-filter="critico">Cr&iacute;tico</button>
+                    </div>
+                </div>
+                <div class="filter-group">
+                    <label class="filter-label">Buscar:</label>
+                    <input type="text" class="filter-search" id="searchInput" placeholder="C&eacute;dula, nombre, abonado...">
+                </div>
+            </div>
+
+            <!-- Results Table -->
+            <div class="table-wrapper">
+                <table class="results-table" id="resultsTable">
+                    <thead>
+                        <tr>
+                            <th data-sort="severity">Severidad</th>
+                            <th data-sort="codigo_abonado">Abonado</th>
+                            <th data-sort="cedula">C&eacute;dula</th>
+                            <th data-sort="nombre">Nombre VSoft</th>
+                            <th data-sort="nombre_wispro">Nombre Wispro</th>
+                            <th data-sort="total_vsoft">Total VSoft</th>
+                            <th data-sort="total_wispro">Total Wispro</th>
+                            <th data-sort="incongruities">Incongruencias</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultsBody">
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            <div class="pagination" id="pagination">
+                <span class="pagination-info" id="paginationInfo"></span>
+                <div class="pagination-buttons" id="paginationButtons"></div>
+            </div>
+        </section>
+
+        <!-- PANEL: No Results -->
+        <section class="panel" id="panel-nomatch" style="display:none">
+            <div class="empty-state">
+                <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+                    <circle cx="32" cy="32" r="28" stroke="#10B981" stroke-width="2" stroke-dasharray="4 4"/>
+                    <path d="M22 32l7 7 13-14" stroke="#10B981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <h3>&iexcl;Todo coincide!</h3>
+                <p>No se encontraron incongru&iacute;dades entre VSoft y Wispro.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- ============================================ -->
+    <!-- TAB: CUMPLIMIENTO -->
+    <!-- ============================================ -->
+    <main class="main-content" id="tab-cumplimiento" style="display:none">
+
+        <!-- CUMPLIMIENTO HEADER -->
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">
+                    <span class="panel-icon">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M2 14V8M6 14V4M10 14V6M14 14V2" stroke="#F97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    Cumplimiento de Cartera
+                </h2>
+                <p class="panel-desc">An&aacute;lisis mensual de facturaci&oacute;n emitida vs recaudo. Datos cargados desde cache. Cron 3:00 AM. Usa 'Actualizar Datos' para sincronizar con Wispro.</p>
+            </div>
+            <div class="cumplimiento-actions">
+                <div class="status-badge status-pending" id="cumplimientoStatus">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Sin datos cargados</span>
+                </div>
+                <button class="btn btn-sm btn-outline" id="btnReloadData" style="display:none" title="Recargar datos desde cache (sin descargar de Wispro)">
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1.5 6a4.5 4.5 0 019 0M6 1.5v2.25m0 0L4.5 2.25M6 3.75l1.5-1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Recargar
+                </button>
+            </div>
+            <div class="wispro-progress" id="cumplimientoProgress" style="display:none">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="cumplimientoProgressFill" style="width:0%"></div>
+                </div>
+                <p class="progress-text" id="cumplimientoProgressText">Descargando facturas...</p>
+            </div>
+        </section>
+
+        <!-- CUMPLIMIENTO SUB-TABS (v1.3.6) -->
+        <div class="cumplimiento-subtabs" id="cumplimientoSubtabs">
+            <button class="cumplimiento-subtab active" data-subtab="royalnet-wispro">
+                <svg class="cumplimiento-subtab-icon" viewBox="0 0 16 16" fill="none"><path d="M2 14V8M6 14V4M10 14V6M14 14V2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Royalnet / Wispro
+            </button>
+            <button class="cumplimiento-subtab" data-subtab="agencia-externa">
+                <svg class="cumplimiento-subtab-icon" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v3l2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Agencia Externa
+            </button>
+        </div>
+
+        <!-- SUBTAB PANEL: Royalnet/Wispro (current content) -->
+        <div class="cumplimiento-subtab-panel active" id="subtab-royalnet-wispro">
+
+        <!-- MONTHLY FILTER BAR (v17.0) -->
+        <section class="month-filter-bar" id="monthFilterBar" style="display:none">
+            <div class="month-filter-inner">
+                <span class="month-filter-label">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 2v2m6-2v2M2 7h12M2 10h12M5 8v2m6-2v2M2 13h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                    Filtrar por mes:
+                </span>
+                <div class="month-filter-buttons" id="monthFilterButtons">
+                    <!-- Dynamically generated -->
+                </div>
+            </div>
+        </section>
+
+        <!-- CUMPLIMIENTO CONTENT - always visible with skeleton placeholders -->
+        <div id="cumplimientoContent">
+
+            <!-- KPI Cards -->
+            <div class="kpi-row">
+                <div class="kpi-card kpi-billing">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="kpiTotalFacturado">$0</div>
+                        <div class="kpi-label">Total Facturado</div>
+                    </div>
+                </div>
+                <div class="kpi-card kpi-collection">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="kpiTotalRecaudo">$0</div>
+                        <div class="kpi-label">Total Recaudo</div>
+                    </div>
+                </div>
+                <div class="kpi-card kpi-compliance">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="kpiCumplimiento">0%</div>
+                        <div class="kpi-label">% Cumplimiento</div>
+                    </div>
+                </div>
+                <div class="kpi-card kpi-debt">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="kpiCartera">$0</div>
+                        <div class="kpi-label">Cartera Morosa</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Row 1 -->
+            <div class="charts-row">
+                <div class="chart-panel">
+                    <div class="chart-header">
+                        <h3 class="chart-title">Facturaci&oacute;n vs Recaudo Mensual</h3>
+                        <div class="chart-legend-hint">Barras agrupadas por mes</div>
+                    </div>
+                    <div class="chart-container" style="height:280px">
+                        <canvas id="chartFacturaRecaudo"></canvas>
+                    </div>
+                </div>
+                <div class="chart-panel chart-panel-sm">
+                    <div class="chart-header">
+                        <h3 class="chart-title">% Cumplimiento Mensual</h3>
+                        <div class="chart-legend-hint">L&iacute;nea de tendencia</div>
+                    </div>
+                    <div class="chart-container" style="height:280px">
+                        <canvas id="chartCumplimiento"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Row 2 -->
+            <div class="charts-row">
+                <div class="chart-panel chart-panel-sm">
+                    <div class="chart-header">
+                        <h3 class="chart-title">Estado de Facturas</h3>
+                    </div>
+                    <div class="chart-container" style="height:240px">
+                        <canvas id="chartEstadoFacturas"></canvas>
+                    </div>
+                </div>
+                <div class="chart-panel">
+                    <div class="chart-header">
+                        <h3 class="chart-title">M&eacute;todos de Pago</h3>
+                    </div>
+                    <div class="chart-container" style="height:240px">
+                        <canvas id="chartMetodosPago"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cobradores Section (v17.0 - restructured with individual cards + parallel) -->
+            <div id="cobradoresContent">
+                <div class="empty-placeholder" id="cobradoresPlaceholder">
+                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="20" stroke="#94A3B8" stroke-width="2" stroke-dasharray="4 4"/><path d="M24 16v8m0 8h.01" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/></svg>
+                    Cargando datos de cobradores... Usa "Actualizar Datos" si no se muestran datos.
+                </div>
+            </div>
+
+            <!-- Data Source Info (v17.0 - moved to end, collapsible) -->
+            <section class="panel collapsible-panel" id="dataSourceInfoPanel">
+                <div class="collapsible-header" onclick="CarteraCumplimiento.toggleCollapsible('dataSourceInfoPanel')">
+                    <h2 class="panel-title">
+                        <span class="panel-icon">
+                            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M9 12h6m-6 0H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v4a2 2 0 01-2 2h-2m-6 0v2m0 0H7a2 2 0 00-2 2v0a2 2 0 002 2h0a2 2 0 002-2v-2" stroke="#1B2A4A" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        </span>
+                        Fuente de Datos
+                        <span class="collapsible-badge">Solo programador</span>
+                    </h2>
+                    <span class="collapsible-arrow" id="arrow-dataSourceInfoPanel">&#9660;</span>
+                </div>
+                <div class="collapsible-body" id="body-dataSourceInfoPanel" style="display:none">
+                    <div id="dataSourceInfo">
+                        <div class="empty-placeholder">
+                            La informacion de fuente de datos se mostrara cuando se carguen las facturas y pagos desde cache.
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+        </div><!-- end subtab-royalnet-wispro -->
+
+        <!-- SUBTAB PANEL: Agencia Externa -->
+        <div class="cumplimiento-subtab-panel" id="subtab-agencia-externa">
+
+            <!-- UPLOAD SECTION — TWO COLUMNS: Clientes + Pagos -->
+            <section class="panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">
+                        <span class="panel-icon">
+                            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 14a2 2 0 002 2h10a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v8z" stroke="#1B2A4A" stroke-width="1.5" stroke-linecap="round"/><path d="M10 10l3-3m0 0l-3-3m3 3H7" stroke="#F97316" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span>
+                        Cargar Archivos Agencia Externa
+                    </h2>
+                    <p class="panel-desc">Sube los archivos .xlsx exportados desde Softv. Clientes (Reporte de usuarios instalados) y Pagos (Corte General de Cajas).</p>
+                </div>
+                <div style="display:flex;gap:16px;flex-wrap:wrap;">
+                    <!-- UPLOAD ZONE: CLIENTES -->
+                    <div style="flex:1;min-width:260px;">
+                        <div style="font-family:Michroma,sans-serif;font-size:11px;color:var(--cyan-light);margin-bottom:8px;letter-spacing:1px;display:flex;align-items:center;gap:6px;">
+                            <span style="display:inline-block;width:8px;height:8px;background:#3B82F6;border-radius:50%;"></span>
+                            CLIENTES
+                        </div>
+                        <div class="upload-zone" id="agenciaUploadZone">
+                            <div class="upload-icon">
+                                <svg width="40" height="40" viewBox="0 0 48 48" fill="none">
+                                    <path d="M24 32V12m0 0l-8 8m8-8l8 8" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <path d="M8 32v4a4 4 0 004 4h24a4 4 0 004-4v-4" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                            </div>
+                            <p class="upload-text">Arrastra y suelta aqui</p>
+                            <p class="upload-hint">o haz clic para seleccionar</p>
+                            <p class="upload-format">.xlsx (Reporte de Clientes)</p>
+                            <input type="file" id="agenciaFileInput" accept=".xlsx" hidden>
+                        </div>
+                        <div id="agenciaUploadStatus" style="display:none"></div>
+                    </div>
+                    <!-- UPLOAD ZONE: PAGOS -->
+                    <div style="flex:1;min-width:260px;">
+                        <div style="font-family:Michroma,sans-serif;font-size:11px;color:var(--cyan-light);margin-bottom:8px;letter-spacing:1px;display:flex;align-items:center;gap:6px;">
+                            <span style="display:inline-block;width:8px;height:8px;background:#10B981;border-radius:50%;"></span>
+                            PAGOS
+                        </div>
+                        <div class="upload-zone" id="agenciaPagosUploadZone">
+                            <div class="upload-icon">
+                                <svg width="40" height="40" viewBox="0 0 48 48" fill="none">
+                                    <path d="M24 32V12m0 0l-8 8m8-8l8 8" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <path d="M8 32v4a4 4 0 004 4h24a4 4 0 004-4v-4" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                            </div>
+                            <p class="upload-text">Arrastra y suelta aqui</p>
+                            <p class="upload-hint">o haz clic para seleccionar</p>
+                            <p class="upload-format">.xlsx (Corte General de Cajas)</p>
+                            <input type="file" id="agenciaPagosFileInput" accept=".xlsx" hidden>
+                        </div>
+                        <div id="agenciaPagosUploadStatus" style="display:none"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- MONTH FILTER BAR -->
+            <section class="month-filter-bar" id="agenciaMonthFilterBar" style="display:none">
+                <div class="month-filter-inner">
+                    <span class="month-filter-label">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 2v2m6-2v2M2 7h12M2 10h12M5 8v2m6-2v2M2 13h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                        Mes cargado:
+                    </span>
+                    <div class="month-filter-buttons" id="agenciaMonthFilterButtons"></div>
+                </div>
+            </section>
+
+            <!-- KPI CARDS -->
+            <div class="kpi-row" id="agenciaKpiRow" style="display:none">
+                <div class="kpi-card kpi-billing">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M23 21v-2a4 4 0 00-3-3.87" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M16 3.13a4 4 0 010 7.75" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="agenciaKpiInstalados">0</div>
+                        <div class="kpi-label">Clientes Instalados</div>
+                    </div>
+                </div>
+                <div class="kpi-card kpi-collection">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="agenciaKpiFacturado">$0</div>
+                        <div class="kpi-label">Total Facturado</div>
+                    </div>
+                </div>
+                <div class="kpi-card" style="background:linear-gradient(135deg,rgba(16,185,129,0.15) 0%,rgba(6,134,255,0.1) 100%);">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="agenciaKpiRecaudado">$0</div>
+                        <div class="kpi-label">Total Recaudado</div>
+                    </div>
+                </div>
+                <div class="kpi-card kpi-debt">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="agenciaKpiCartera">$0</div>
+                        <div class="kpi-label">Cartera en Mora</div>
+                    </div>
+                </div>
+                <div class="kpi-card" style="background:linear-gradient(135deg,rgba(139,92,246,0.15) 0%,rgba(99,102,241,0.1) 100%);">
+                    <div class="kpi-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="kpi-info">
+                        <div class="kpi-value" id="agenciaKpiRecuperacion">$0</div>
+                        <div class="kpi-label">Recuperaci&oacute;n de Cartera</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CUMPLIMIENTO GAUGE (v1.3.25) -->
+            <div class="charts-row" id="agenciaCumplimientoGaugeRow" style="display:none">
+                <div class="chart-panel" style="flex:1;max-width:100%;">
+                    <div class="chart-header">
+                        <h3 class="chart-title">Grafica de Cumplimiento</h3>
+                        <div class="chart-legend-hint" id="agenciaCumplimientoHint">Recaudo vs Facturado</div>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:center;gap:32px;padding:20px 10px;">
+                        <div class="chart-container" style="height:220px;width:320px;flex-shrink:0;">
+                            <canvas id="agenciaGaugeChart"></canvas>
+                        </div>
+                        <div style="text-align:center;">
+                            <div id="agenciaGaugePercent" style="font-family:Michroma,sans-serif;font-size:42px;font-weight:700;color:#10B981;line-height:1;">0.000%</div>
+                            <div id="agenciaGaugeLabel" style="font-family:Michroma,sans-serif;font-size:10px;color:var(--text-muted);letter-spacing:1px;margin-top:4px;">RECAUDO / FACTURADO</div>
+                            <div style="margin-top:16px;display:flex;gap:16px;justify-content:center;font-family:Michroma,sans-serif;font-size:9px;">
+                                <div><span style="display:inline-block;width:10px;height:10px;background:#EF4444;border-radius:2px;margin-right:4px;"></span>&lt; 60%</div>
+                                <div><span style="display:inline-block;width:10px;height:10px;background:#F97316;border-radius:2px;margin-right:4px;"></span>60-89%</div>
+                                <div><span style="display:inline-block;width:10px;height:10px;background:#10B981;border-radius:2px;margin-right:4px;"></span>&gt; 90%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CHARTS ROW 1 -->
+            <div class="charts-row" id="agenciaChartsRow1" style="display:none">
+                <div class="chart-panel">
+                    <div class="chart-header">
+                        <h3 class="chart-title">Distribuci&oacute;n por Zona</h3>
+                        <div class="chart-legend-hint">Clientes por sector</div>
+                    </div>
+                    <div class="chart-container" style="height:280px">
+                        <canvas id="agenciaChartBarrio"></canvas>
+                    </div>
+                </div>
+                <div class="chart-panel chart-panel-sm">
+                    <div class="chart-header">
+                        <h3 class="chart-title">Estado de Pagos</h3>
+                        <div class="chart-legend-hint">Al d&iacute;a vs En mora</div>
+                    </div>
+                    <div class="chart-container" style="height:280px">
+                        <canvas id="agenciaChartEstado"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CHARTS ROW 2 -->
+            <div class="charts-row" id="agenciaChartsRow2" style="display:none">
+                <div class="chart-panel chart-panel-sm">
+                    <div class="chart-header">
+                        <h3 class="chart-title">Facturado por Zona</h3>
+                        <div class="chart-legend-hint">Total facturado por sector</div>
+                    </div>
+                    <div class="chart-container" style="height:240px">
+                        <canvas id="agenciaChartPaquete"></canvas>
+                    </div>
+                </div>
+                <div class="chart-panel">
+                    <div class="chart-header">
+                        <h3 class="chart-title">Cartera en Mora por Zona</h3>
+                        <div class="chart-legend-hint">Deuda por sector</div>
+                    </div>
+                    <div class="chart-container" style="height:240px">
+                        <canvas id="agenciaChartSaldoBarrio"></canvas>
+                    </div>
+                </div>
+            </div>
+
+
+        </div><!-- end subtab-agencia-externa -->
+    </main>
+
+    <!-- MONTH SELECTION MODAL (Agencia Externa) -->
+    <div class="modal-overlay" id="agenciaMonthModal" style="display:none">
+        <div class="modal" style="max-width:420px">
+            <div class="modal-header">
+                <h3 class="modal-title">Seleccionar Mes</h3>
+                <button class="modal-close" onclick="document.getElementById('agenciaMonthModal').style.display='none'">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size:11px;color:var(--text-secondary);margin-bottom:16px;font-family:'Michroma',sans-serif;">Selecciona el mes correspondiente al archivo que estas subiendo. Si ya existe un archivo para ese mes, sera reemplazado.</p>
+                <div style="margin-bottom:16px">
+                    <label class="filter-label" style="display:block;margin-bottom:8px">Mes del reporte:</label>
+                    <select id="agenciaMonthSelect" class="entity-select" style="width:100%;padding:10px 14px;font-size:12px;"></select>
+                </div>
+                <div style="display:flex;gap:10px;justify-content:flex-end">
+                    <button class="btn btn-outline" onclick="document.getElementById('agenciaMonthModal').style.display='none'">Cancelar</button>
+                    <button class="btn btn-primary" id="agenciaMonthConfirm" onclick="AgenciaExterna.confirmMonthSelection()">Subir Archivo</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DETAIL MODAL -->
+    <div class="modal-overlay" id="modalOverlay" style="display:none">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modalTitle">Detalle del Cliente</h3>
+                <button class="modal-close" id="modalClose">&times;</button>
+            </div>
+            <div class="modal-body" id="modalBody">
+            </div>
+        </div>
+    </div>
+
+    <!-- LOADING OVERLAY -->
+    <div class="loading-overlay" id="loadingOverlay" style="display:none">
+        <div class="loading-spinner"></div>
+        <p class="loading-text" id="loadingText">Procesando...</p>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- DOWNLOAD MODAL (v16.5 - Diag + Multi-bar AJAX + Continue button) -->
+    <!-- ============================================ -->
+    <div class="dl-modal-overlay" id="dlModalOverlay" style="display:none">
+        <div class="dl-modal">
+            <div class="dl-modal-header">
+                <h3 class="dl-modal-title">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2v4m0 12v4M2 10h4m12 0h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg>
+                    Actualizando Cache Wispro
+                </h3>
+                <button class="dl-modal-close" id="dlBtnClose" title="Cerrar">&times;</button>
+            </div>
+
+            <!-- DIAGNOSTIC SECTION -->
+            <div class="dl-diag-section" id="dlDiagSection">
+                <div class="dl-diag-header">
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2v2m0 12v2M2 9h2m12 0h2m-2.636-5.364l-1.414 1.414M5.05 13.95l-1.414 1.414m0-9.9l1.414 1.414m7.778 7.778l1.414 1.414" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="9" r="4" stroke="currentColor" stroke-width="1.5"/></svg>
+                    <span id="dlDiagTitle">Ejecutando diagnostico...</span>
+                </div>
+                <div class="dl-diag-body" id="dlDiagBody">
+                    <div style="text-align:center;padding:16px;color:var(--gray-400)">
+                        <span class="dl-spinner" style="width:20px;height:20px;border-width:2px"></span>
+                        <p style="margin-top:8px;font-size:13px">Verificando conexion con Wispro API...</p>
+                    </div>
+                </div>
+                <div class="dl-diag-actions" id="dlDiagActions" style="display:none">
+                    <button class="btn btn-primary" id="dlBtnProceed" style="display:none">Continuar con actualizacion</button>
+                    <button class="btn btn-sm btn-outline" id="dlBtnRetry" style="display:none">Reintentar diagnostico</button>
+                    <button class="btn btn-sm" id="dlBtnCancelDiag" style="background:transparent;color:var(--red);border:1px solid var(--red)">Cerrar</button>
+                </div>
+            </div>
+
+            <!-- DOWNLOAD SECTION (hidden until diagnosis passes) -->
+            <div class="dl-download-section" id="dlDownloadSection" style="display:none">
+            <!-- Total progress bar -->
+            <div class="dl-total-section">
+                <div class="dl-total-bar-track">
+                    <div class="dl-total-bar-fill" id="dlTotalBar" style="width:0%"></div>
+                </div>
+                <div class="dl-total-info">
+                    <span id="dlTotalStep">Preparando...</span>
+                    <span id="dlTotalPct">0%</span>
+                </div>
+                <div class="dl-total-timer" id="dlTimer">00:00</div>
+            </div>
+
+            <!-- Individual bars -->
+            <div class="dl-bars-section">
+                <div class="dl-bar-item" id="dlBarInvoices">
+                    <div class="dl-bar-header">
+                        <span class="dl-bar-icon" id="dlIconInvoices"><span class="dl-spinner"></span></span>
+                        <span class="dl-bar-label">Facturas</span>
+                        <span class="dl-bar-status" id="dlStatusInvoices">Pendiente</span>
+                    </div>
+                    <div class="dl-bar-track"><div class="dl-bar-fill" id="dlFillInvoices" style="width:0%;background:#F59E0B"></div></div>
+                </div>
+                <div class="dl-bar-item" id="dlBarClients">
+                    <div class="dl-bar-header">
+                        <span class="dl-bar-icon" id="dlIconClients"><span class="dl-spinner"></span></span>
+                        <span class="dl-bar-label">Clientes</span>
+                        <span class="dl-bar-status" id="dlStatusClients">Pendiente</span>
+                    </div>
+                    <div class="dl-bar-track"><div class="dl-bar-fill" id="dlFillClients" style="width:0%;background:#3B82F6"></div></div>
+                </div>
+                <div class="dl-bar-item" id="dlBarEnrich_clients">
+                    <div class="dl-bar-header">
+                        <span class="dl-bar-icon" id="dlIconEnrich_clients"><span class="dl-spinner"></span></span>
+                        <span class="dl-bar-label">Enriquecer Clientes</span>
+                        <span class="dl-bar-status" id="dlStatusEnrich_clients">Pendiente</span>
+                    </div>
+                    <div class="dl-bar-track"><div class="dl-bar-fill" id="dlFillEnrich_clients" style="width:0%;background:#06B6D4"></div></div>
+                </div>
+                <div class="dl-bar-item" id="dlBarContracts">
+                    <div class="dl-bar-header">
+                        <span class="dl-bar-icon" id="dlIconContracts"><span class="dl-spinner"></span></span>
+                        <span class="dl-bar-label">Contratos</span>
+                        <span class="dl-bar-status" id="dlStatusContracts">Pendiente</span>
+                    </div>
+                    <div class="dl-bar-track"><div class="dl-bar-fill" id="dlFillContracts" style="width:0%;background:#8B5CF6"></div></div>
+                </div>
+                <div class="dl-bar-item" id="dlBarPlans">
+                    <div class="dl-bar-header">
+                        <span class="dl-bar-icon" id="dlIconPlans"><span class="dl-spinner"></span></span>
+                        <span class="dl-bar-label">Planes</span>
+                        <span class="dl-bar-status" id="dlStatusPlans">Pendiente</span>
+                    </div>
+                    <div class="dl-bar-track"><div class="dl-bar-fill" id="dlFillPlans" style="width:0%;background:#10B981"></div></div>
+                </div>
+                <div class="dl-bar-item" id="dlBarPayments">
+                    <div class="dl-bar-header">
+                        <span class="dl-bar-icon" id="dlIconPayments"><span class="dl-spinner"></span></span>
+                        <span class="dl-bar-label">Pagos</span>
+                        <span class="dl-bar-status" id="dlStatusPayments">Pendiente</span>
+                    </div>
+                    <div class="dl-bar-track"><div class="dl-bar-fill" id="dlFillPayments" style="width:0%;background:#F97316"></div></div>
+                </div>
+            </div>
+
+            <!-- Log area -->
+            <div class="dl-log-area" id="dlLogArea"></div>
+
+            <!-- Footer stats -->
+            <div class="dl-modal-footer" id="dlFooter" style="display:none">
+                <div class="dl-footer-stats" id="dlFooterStats"></div>
+                <button class="btn btn-primary" id="dlBtnContinue" style="display:none">Continuar</button>
+                <button class="btn btn-primary" id="dlBtnDone" style="display:none">Cerrar</button>
+            </div>
+            </div><!-- end dl-download-section -->
+        </div>
+    </div>
+
+    <!-- THEME TOGGLE (floating button - IONIC) -->
+    <button class="theme-toggle" id="themeToggle" title="Cambiar tema">
+        <span class="icon-moon">&#9788;</span>
+        <span class="icon-sun">&#9790;</span>
+    </button>
+
+    <!-- FOOTER (IONIC — matching logmet) -->
+    <footer class="footer">
+        NEXO CARTERA <span id="footerVersion" style="background:linear-gradient(135deg,rgba(6,134,255,0.25) 0%,rgba(124,58,237,0.25) 100%);border:1px solid rgba(6,134,255,0.3);padding:2px 8px;border-radius:4px;font-size:11px;color:#7CB3FF;letter-spacing:0.5px;">v1.3.24</span> &mdash; ROYALNET TELECOMUNICACIONES S.A.S &mdash; <span class="powered">POWERED BY IONIC</span>
+    </footer>
+
+    <script src="js/app.js?v=1.3.24"></script>
+    <script src="js/cumplimiento.js?v=1.3.24"></script>
+    <script src="js/agencia.js?v=1.3.24"></script>
+    <script>
+    // Hide IONIC loading screen when page loads
+    window.addEventListener('load', function() {
+        var loading = document.getElementById('app-loading');
+        if (loading) {
+            loading.style.opacity = '0';
+            loading.style.transition = 'opacity 0.5s ease';
+            setTimeout(function() { loading.style.display = 'none'; }, 500);
+        }
+    });
+    </script>
+
+    <!-- VERSION TRACKER: NEXO.version() en consola -->
+    <script>
+    (function(){
+        window.NEXO = window.NEXO || {};
+        window.NEXO._meta = {
+            version: '1.3.24',
+            build: '1',
+            buildDate: '2026-05-26T15:30:00Z',
+            buildHash: 'e157b5325f2a',
+            base: 'IONIC v22.0',
+            style: 'IONIC (Michroma)'
+        };
+        window.NEXO.version = function() {
+            var m = window.NEXO._meta;
+            console.log('%c NEXO Cartera - Control de Versiones ', 'background:#0686FF;color:#fff;font-size:14px;padding:4px 8px;border-radius:4px');
+            console.log('Version:    ' + m.version + '-build.' + m.build);
+            console.log('Base:       ' + m.base);
+            console.log('Build Date: ' + m.buildDate);
+            console.log('Build Hash: ' + m.buildHash);
+            console.log('Estilo:     ' + m.style);
+            console.log('%cPara validar: compara el Build Hash con el del ZIP entregado', 'color:#F97316;font-style:italic');
+            return m;
+        };
+        // Auto-verify against version.json
+        fetch('version.json').then(function(r){ return r.json(); }).then(function(v){
+            if(v.buildHash !== window.NEXO._meta.buildHash) {
+                console.warn('%c NEXO: Inconsistencia de version detectada ', 'background:#F97316;color:#fff;padding:2px 6px',
+                    '\nHTML dice: ' + window.NEXO._meta.buildHash + '\nversion.json dice: ' + v.buildHash);
+            } else {
+                console.log('%c NEXO Cartera v' + v.version + ' verificado correctamente ', 'background:#064E3B;color:#34D399;padding:2px 6px');
+            }
+        }).catch(function(){ /* version.json no disponible */ });
+    })();
+    </script>
+
+    <!-- v1.3.12: Agencia Externa upload improvements + logo -->
+    <script>
+    (function() {
+        var subtabs = document.querySelectorAll('.cumplimiento-subtab');
+        var panels = document.querySelectorAll('.cumplimiento-subtab-panel');
+        
+        for (var i = 0; i < subtabs.length; i++) {
+            subtabs[i].addEventListener('click', function() {
+                var target = this.getAttribute('data-subtab');
+                
+                // Deactivate all
+                for (var j = 0; j < subtabs.length; j++) {
+                    subtabs[j].classList.remove('active');
+                }
+                for (var k = 0; k < panels.length; k++) {
+                    panels[k].classList.remove('active');
+                }
+                
+                // Activate clicked
+                this.classList.add('active');
+                var targetPanel = document.getElementById('subtab-' + target);
+                if (targetPanel) {
+                    targetPanel.classList.add('active');
+                }
+            });
+        }
+    })();
+    </script>
+
+    <!-- SIDEBAR SCRIPTS — NEXO Unificado v1.3.22 -->
+    <script>
+    (function(){
+        // Navigation URL maps
+        var NEXO_NAV_URLS = {
+            'cartera': 'https://portal.royalnet.com.co/r_cartera/',
+            'tesoreria': null,
+            'gerencia': null
+        };
+        var NEXO_NAV_SUB_URLS = {
+            'soporte-analisis': 'https://portal.royalnet.com.co/soporte/',
+            'soporte-vehiculos': 'https://portal.royalnet.com.co/vehiculos/',
+            'soporte-logistica': 'https://portal.royalnet.com.co/logistica/',
+            'soporte-almacen': null,
+            'cabeceras-sanluis': 'https://portal.royalnet.com.co/cabeceras/',
+            'cabeceras-aeropuerto': null,
+            'cabeceras-lourdes': null,
+            'cabeceras-gramalote': null,
+            'cabeceras-ragonvalia': null,
+            'cabeceras-donjuana': null,
+            'cabeceras-herran': null
+        };
+        var NEXO_PATH_MAP = [
+            { path: '/soporte', section: 'sub-soporte', subId: 'sub-soporte-analisis' },
+            { path: '/vehiculos', section: 'sub-soporte', subId: 'sub-soporte-vehiculos' },
+            { path: '/logistica', section: 'sub-soporte', subId: 'sub-soporte-logistica' },
+            { path: '/cabeceras', section: 'sub-cabeceras', subId: 'sub-cabeceras-sanluis' },
+            { path: '/r_cartera', section: null, subId: 'nav-cartera' }
+        ];
+
+        window.toggleSidebar = function() {
+            var sb = document.getElementById('nexoSidebar');
+            if (!sb) return;
+            sb.classList.toggle('open');
+        };
+
+        window.toggleSubmenu = function(section) {
+            var submenu = document.getElementById('submenu-' + section);
+            var arrow = document.getElementById('arrow-' + section);
+            var parent = document.getElementById('sidebar-' + section);
+            if (!submenu) return;
+            var isOpen = submenu.classList.contains('open');
+            // Close all submenus first
+            var allSubs = document.querySelectorAll('.nexo-sidebar-submenu');
+            var allArrows = document.querySelectorAll('.nexo-sidebar-arrow');
+            var allParents = document.querySelectorAll('.nexo-sidebar-parent');
+            for (var i = 0; i < allSubs.length; i++) allSubs[i].classList.remove('open');
+            for (var j = 0; j < allArrows.length; j++) allArrows[j].style.transform = '';
+            for (var k = 0; k < allParents.length; k++) allParents[k].classList.remove('expanded');
+            // Open clicked if was closed
+            if (!isOpen) {
+                submenu.classList.add('open');
+                if (arrow) arrow.style.transform = 'rotate(90deg)';
+                if (parent) parent.classList.add('expanded');
+            }
+        };
+
+        window.navTo = function(section) {
+            var url = NEXO_NAV_URLS[section];
+            toggleSidebar();
+            if (url) { window.location.href = url; }
+        };
+
+        window.navToSub = function(section, sub) {
+            var key = section + '-' + sub;
+            var url = NEXO_NAV_SUB_URLS[key];
+            toggleSidebar();
+            if (url) { window.location.href = url; }
+        };
+
+        window.autoDetectActiveItem = function() {
+            var pathname = window.location.pathname || '';
+            // Clear all active states
+            var allActive = document.querySelectorAll('.nexo-sidebar-active');
+            for (var i = 0; i < allActive.length; i++) allActive[i].classList.remove('nexo-sidebar-active');
+            // Find matching path
+            for (var m = 0; m < NEXO_PATH_MAP.length; m++) {
+                var rule = NEXO_PATH_MAP[m];
+                if (pathname.indexOf(rule.path) !== -1) {
+                    // Activate item
+                    var el = document.getElementById(rule.subId);
+                    if (el) el.classList.add('nexo-sidebar-active');
+                    // Expand parent section if sub-item
+                    if (rule.section && rule.section.indexOf('sub-') === 0) {
+                        var sectionName = rule.section.replace('sub-', '');
+                        var submenu = document.getElementById('submenu-' + sectionName);
+                        var arrow = document.getElementById('arrow-' + sectionName);
+                        var parent = document.getElementById('sidebar-' + sectionName);
+                        if (submenu) submenu.classList.add('open');
+                        if (arrow) arrow.style.transform = 'rotate(90deg)';
+                        if (parent) parent.classList.add('expanded');
+                    }
+                    break;
+                }
+            }
+        };
+
+        // Auto-detect on page load
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', autoDetectActiveItem);
+        } else {
+            autoDetectActiveItem();
+        }
+    })();
+    </script>
+</body>
+</html>
